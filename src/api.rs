@@ -31,6 +31,7 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/api/panels/{p}/follow", post(follow))
         .route("/api/panels/{p}/players/{ch}/{cmd}", post(player))
         .route("/api/panels/{p}/buttons/{b}/press", post(press))
+        .route("/api/hand", post(take_hand))
         .route("/api/panels/{p}/pages", post(add_page).put(order_pages))
         .route("/api/panels/{p}/pages/{g}", put(set_page).delete(del_page))
         .route("/api/panels/{p}/pages/{g}/buttons", put(set_button))
@@ -98,7 +99,7 @@ async fn catalog(State(s): State<Arc<App>>, me: User) -> ApiResult<Json<Value>> 
 
 fn missed(l: Vec<run::Miss>) -> Json<Value> {
     Json(
-        json!({ "missed": l.iter().map(|m| json!({ "step": m.step, "app": m.app, "why": m.why })).collect::<Vec<_>>() }),
+        json!({ "missed": l.iter().map(|m| json!({ "step": m.step, "app": m.app, "why": m.why, "held": m.held })).collect::<Vec<_>>() }),
     )
 }
 
@@ -146,6 +147,25 @@ async fn attempt(State(s): State<Arc<App>>, me: User, Json(b): Json<Trial>) -> A
 fn told(r: Result<(), crate::core::No>) -> ApiResult<StatusCode> {
     r.map_err(|e| (StatusCode::from_u16(e.0).unwrap_or(StatusCode::BAD_GATEWAY), e.1))?;
     DONE
+}
+
+#[derive(Deserialize)]
+struct HandBody {
+    app: String,
+    at: String,
+}
+
+/// Prendre la main sur un canal qu'un autre poste commande : le plugin vérifie le droit et le poste.
+async fn take_hand(State(s): State<Arc<App>>, me: User, Json(b): Json<HandBody>) -> ApiResult<StatusCode> {
+    if !me.can(user::PRESS) && !me.can(user::PLAYERS) {
+        me.need(user::PRESS)?;
+    }
+    let a = plugs::hand(&b.app, &b.at).ok_or((StatusCode::NOT_FOUND, "this is no longer here".to_string()))?;
+    tracing::info!("{} prend la main : {} {}", me.name, b.app, b.at);
+    told(
+        blocking(move || s.core.ask(&b.app, a.method, &a.path, a.body.as_ref(), Some(&state::hand(&me))).map(|_| ()))
+            .await?,
+    )
 }
 
 async fn player(

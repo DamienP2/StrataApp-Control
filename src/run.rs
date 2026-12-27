@@ -14,6 +14,8 @@ pub struct Miss {
     pub step: usize,
     pub app: String,
     pub why: String,
+    /// Le canal ou la régie qu'un autre poste commande : la main peut s'y prendre.
+    pub held: String,
 }
 
 /// Ce que Newsroom doit faire de son conducteur.
@@ -78,7 +80,8 @@ pub fn all(app: &App, panel: &str, steps: &[Step], by: &Hand) -> Vec<Miss> {
     for (i, s) in steps.iter().enumerate() {
         if let Err(No(code, why)) = one(app, panel, s, by) {
             let why = if why.is_empty() { format!("HTTP {code}") } else { why };
-            out.push(Miss { step: i, app: plugs::app_of(&s.cmd).unwrap_or(&s.cmd).into(), why });
+            let held = if plugs::held(&why) { plugs::place(&s.cmd, &s.args) } else { String::new() };
+            out.push(Miss { step: i, app: plugs::app_of(&s.cmd).unwrap_or(&s.cmd).into(), why, held });
         }
     }
     out

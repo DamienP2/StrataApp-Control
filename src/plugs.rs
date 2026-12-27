@@ -516,6 +516,33 @@ pub fn player(c: &Value, now: i64) -> Player {
     }
 }
 
+/// Refusé parce qu'un autre poste commande déjà.
+pub fn held(why: &str) -> bool {
+    ["this channel is controlled by ", "in the hands of "].iter().any(|x| why.starts_with(x))
+        || why.ends_with(" has control of this channel")
+}
+
+/// Où agit cette commande : la voie d'Air, le canal de Graphics, la régie de Sound.
+pub fn place(cmd: &str, args: &Map<String, Value>) -> String {
+    let a = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or_default();
+    match app_of(cmd) {
+        Some("air") => [a("player"), a("recorder")].into_iter().find(|x| !x.is_empty()).unwrap_or_default().into(),
+        Some("sound") => a("cart").rsplit_once('/').map_or(a("room"), |x| x.0).into(),
+        Some("graphics") => a("channel").into(),
+        _ => String::new(),
+    }
+}
+
+/// Prendre la main, comme dans la page du plugin.
+pub fn hand(app: &str, at: &str) -> Option<Ask> {
+    let of = match app {
+        "air" | "graphics" => "channels",
+        "sound" => "rooms",
+        _ => return None,
+    };
+    (!at.is_empty()).then(|| post(format!("/api/{of}/{}/hand", enc(at)), json!({})).ok()).flatten()
+}
+
 /// Ce qui arrête ou retire : son bouton dit l'état, sans s'allumer.
 fn ends(cmd: &str, args: &Map<String, Value>) -> bool {
     ["air.pause", "air.stop", "air.recStop", "sound.stop", "sound.fade", "graphics.out", "call.hang", "restream.stop"]
@@ -777,6 +804,21 @@ mod tests {
         assert_eq!((p.name.as_str(), p.clip.as_str(), p.total, p.until), ("Player A", "Lyon", 102_000, Some(93_000)));
         assert_eq!(choices("air", "recorder", &v), [choice("R", "Direct")]);
         assert_eq!(choices("air", "item", &v)[1].of.as_deref(), Some("A"));
+    }
+
+    #[test]
+    fn hands() {
+        assert!(
+            held("this channel is controlled by Régie 2")
+                && held("in the hands of Léa")
+                && held("Régie 2 has control of this channel")
+                && !held("no such channel")
+        );
+        assert_eq!(place("air.play", &args(json!({ "player": "A" }))), "A");
+        assert_eq!(place("sound.play", &args(json!({ "cart": "Régie A/c1" }))), "Régie A");
+        assert_eq!(place("sound.stopAll", &args(json!({ "room": "Régie A" }))), "Régie A");
+        assert_eq!(hand("sound", "Régie A").unwrap().path, "/api/rooms/R%C3%A9gie%20A/hand");
+        assert!(hand("call", "x").is_none() && hand("air", "").is_none());
     }
 
     #[test]

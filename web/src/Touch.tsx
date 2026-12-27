@@ -11,9 +11,23 @@ import { left, useNow } from './util';
 export const HINT: Record<Trigger, string> = { press: '', hold: 'Appui long', confirm: 'Avec confirmation' };
 const HOLD = 700;
 
+export type Miss = { step: number; app: string; why: string; held: string };
+
 /** Ce qui n'est pas passé, dit tout de suite. */
-export function missed(name: string, l: { step: number; app: string; why: string }[]) {
-  for (const m of l) toast(`${name} : ${NAMES[m.app] ?? m.app}, ${low(said(m.why))}`, 'error');
+export function missed(name: string, l: Miss[]) {
+  const held = l.find((m) => m.held);
+  for (const m of l) if (!m.held) toast(`${name} : ${NAMES[m.app] ?? m.app}, ${low(said(m.why))}`, 'error');
+  if (held) void take(held.app, held.held, held.why);
+}
+
+const HELD = /^(?:this channel is controlled by |in the hands of )?(.+?)(?: has control of this channel)?$/;
+
+/** Un autre poste commande : la main se prend, comme dans la page du plugin. */
+async function take(app: string, at: string, why: string) {
+  const who = HELD.exec(why)?.[1] ?? 'un autre poste';
+  const what = NAMES[app] ?? app;
+  if (await confirmDialog({ title: `${what} est commandé par ${who}`, message: 'Prenez la main, puis appuyez de nouveau', confirm: 'Prendre la main' }))
+    await api('POST', '/api/hand', { app, at }).then(() => toast(`Vous avez la main sur ${what}`), report);
 }
 
 const low = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
@@ -29,7 +43,7 @@ function Key({ b, t, panel, busy, can }: { b: Btn; t?: Tell; panel: string; busy
   const I = iconOf(b.icon);
   const timer = useRef(0);
   const [down, setDown] = useState(false);
-  const fire = () => api<{ missed: Parameters<typeof missed>[1] }>('POST', `/api/panels/${panel}/buttons/${b.id}/press`).then((r) => missed(b.name, r.missed), report);
+  const fire = () => api<{ missed: Miss[] }>('POST', `/api/panels/${panel}/buttons/${b.id}/press`).then((r) => missed(b.name, r.missed), report);
   const stop = () => {
     clearTimeout(timer.current);
     setDown(false);
@@ -62,7 +76,7 @@ function Key({ b, t, panel, busy, can }: { b: Btn; t?: Tell; panel: string; busy
     >
       <I size={30} strokeWidth={1.7} />
       <b>{b.name}</b>
-      <small>{saidTell(t, now) || HINT[b.trigger]}</small>
+      <small>{t?.until && t.text ? <><span className="w">{t.text} · </span>{saidTell({ ...t, text: '' }, now)}</> : saidTell(t, now) || HINT[b.trigger]}</small>
     </button>
   );
 }
@@ -101,7 +115,12 @@ function Conduct({ w, p, can }: { w: Wall; p: Progress; can: boolean }) {
   const r = w.rundown;
   const on = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => void on.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), [r?.air?.story]);
+  useEffect(() => {
+    // La liste seule : sur un téléphone, la page ne bouge pas.
+    const e = on.current;
+    const l = e?.parentElement;
+    if (e && l) l.scrollTo({ top: e.offsetTop - l.offsetTop - (l.clientHeight - e.offsetHeight) / 2, behavior: 'smooth' });
+  }, [r?.air?.story]);
   const last = !!r?.air && !p?.next;
   const go = async () => {
     if (last && !(await confirmDialog({ title: 'Terminer l’émission ?', message: 'Le conducteur quitte l’antenne', confirm: 'Terminer' }))) return;
@@ -145,7 +164,7 @@ function Video({ p, id, panel, can }: { p: Player; id?: string; panel: string; c
   const ref = useView(id);
   const on = p.state === 'playing';
   const rest = p.until ? Math.max(0, p.until - now) : p.left;
-  const send = (cmd: string) => void api('POST', `/api/panels/${panel}/players/${encodeURIComponent(p.id)}/${cmd}`).catch(report);
+  const send = (cmd: string) => void api('POST', `/api/panels/${panel}/players/${encodeURIComponent(p.id)}/${cmd}`).catch((e: Error) => /^this channel is controlled by /.test(e.message) ? take('air', p.id, e.message) : report(e));
   return (
     <div className="ply2">
       <div className="pp">{id ? <canvas ref={ref} width={16} height={9} /> : <small>À relier dans le Routage</small>}{on && <span className="pil air">Antenne</span>}</div>
