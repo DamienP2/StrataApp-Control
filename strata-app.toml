@@ -1,0 +1,71 @@
+id = "control"
+name = "Strata Control"
+version = "0.1.0"
+icon = "layout-grid"
+port = 8115
+access = "/strata/access"
+
+# Le Core envoie ses commandes aux autres plugins au nom de la personne (`/api/apps/{id}/ask`).
+[requires]
+core = ">=0.5.224, <1"
+
+[run]
+command = "bin/strata-control"
+
+# Ce qu'on regarde et ce qu'on écoute : une entrée par source reliée dans le Routage.
+[inputs]
+path = "/strata/inputs"
+multiple = true
+
+[[rights]]
+id = "control.access"
+name = "Accès"
+default = true
+
+[[rights]]
+id = "control.press"
+group = "En régie"
+name = "Appuyer sur les boutons"
+default = false
+
+[[rights]]
+id = "control.rundown"
+group = "En régie"
+name = "Faire avancer le conducteur"
+default = false
+
+[[rights]]
+id = "control.players"
+group = "En régie"
+name = "Commander les vidéos"
+default = false
+
+[[rights]]
+id = "control.listen"
+group = "En régie"
+name = "Écouter les sources"
+default = false
+
+[[rights]]
+id = "control.buttons"
+group = "Réglages"
+name = "Créer et modifier les boutons"
+default = false
+
+[[rights]]
+id = "control.pages"
+group = "Réglages"
+name = "Ajouter, renommer et ranger les pages"
+default = false
+
+[[rights]]
+id = "control.panels"
+group = "Réglages"
+name = "Ajouter et régler les régies"
+default = false
+
+[[rights]]
+id = "control.remove"
+group = "Réglages"
+name = "Supprimer un bouton, une page ou une régie"
+default = false
