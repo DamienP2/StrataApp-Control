@@ -76,7 +76,7 @@ Object.assign(FR, {
 });
 
 export const said = (m: string) =>
-  FR[m] ?? m.replace(/^(?:this channel is controlled by|in the hands of) (.+)$/, 'commandé par $1')
+  m.startsWith('{"guard"') ? 'le serveur est trop chargé pour enregistrer' : FR[m] ?? m.replace(/^(?:this channel is controlled by|in the hands of) (.+)$/, 'commandé par $1')
     .replace(/^this (station|computer) .*(prepare|control|access|station).*$/, 'ce poste n’a pas la main sur l’antenne')
     .replace(/^.*(missing right|not allowed|do not have the right|no access|forbidden|not open to this person|no such person|administrators).*$/i, 'pas permis');
 const up = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
